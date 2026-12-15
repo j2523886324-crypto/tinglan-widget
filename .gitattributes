@@ -1,0 +1,9 @@
+* text=auto eol=lf
+# These files are checked and installed byte-for-byte by the patcher.
+/files/** -text
+*.cmd -text
+*.png binary
+*.webp binary
+*.wav binary
+*.mp4 binary
+*.zip binary

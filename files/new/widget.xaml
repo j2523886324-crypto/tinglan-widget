@@ -1,0 +1,187 @@
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="GPT 娘 · 额度用量" Width="350" Height="350" WindowStyle="None"
+        ResizeMode="NoResize" AllowsTransparency="True" Background="{x:Null}"
+        ShowInTaskbar="False" ShowActivated="False" Topmost="False"
+        FontFamily="Microsoft YaHei UI" UseLayoutRounding="True" TextOptions.TextFormattingMode="Ideal">
+  <Window.Resources>
+    <LinearGradientBrush x:Key="Iris" StartPoint="0,0" EndPoint="1,1">
+      <GradientStop Color="#77D8C5" Offset="0"/><GradientStop Color="#299998" Offset="0.44"/><GradientStop Color="#375686" Offset="1"/>
+    </LinearGradientBrush>
+    <LinearGradientBrush x:Key="Pearl" StartPoint="0,0" EndPoint="0.85,1">
+      <GradientStop Color="#F3FBFB" Offset="0"/><GradientStop Color="#FFFFFD" Offset="0.48"/><GradientStop Color="#E8F5F3" Offset="1"/>
+    </LinearGradientBrush>
+    <LinearGradientBrush x:Key="Rim" StartPoint="0,0" EndPoint="1,1">
+      <GradientStop Color="#79BAB7" Offset="0"/><GradientStop Color="#31596C" Offset="0.58"/><GradientStop Color="#203E54" Offset="1"/>
+    </LinearGradientBrush>
+    <Style TargetType="Button">
+      <Setter Property="Background" Value="Transparent"/><Setter Property="BorderThickness" Value="0"/>
+      <Setter Property="Foreground" Value="#235962"/><Setter Property="Cursor" Value="Hand"/><Setter Property="Focusable" Value="False"/>
+      <Setter Property="Template">
+        <Setter.Value><ControlTemplate TargetType="Button">
+          <Border x:Name="ButtonBody" Background="{TemplateBinding Background}" CornerRadius="13" Padding="0">
+            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+          </Border>
+          <ControlTemplate.Triggers>
+            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="ButtonBody" Property="Background" Value="#D1EDE9"/></Trigger>
+            <Trigger Property="IsPressed" Value="True"><Setter TargetName="ButtonBody" Property="Background" Value="#C2E7E0"/></Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate></Setter.Value>
+      </Setter>
+    </Style>
+  </Window.Resources>
+  <Viewbox x:Name="ScaleHost" Stretch="Uniform">
+  <Canvas x:Name="AnimationStage" Width="378" Height="378">
+  <Canvas x:Name="Root" Canvas.Left="14" Canvas.Top="14" Width="350" Height="350" RenderTransformOrigin="0.5,1">
+    <Canvas.RenderTransform><TransformGroup><ScaleTransform x:Name="PressScale"/><ScaleTransform x:Name="FacingScale"/></TransformGroup></Canvas.RenderTransform>
+    <Canvas x:Name="Bubble" Width="350" Height="239" Cursor="Hand" RenderTransformOrigin="0.36,0.6">
+      <Canvas.RenderTransform><ScaleTransform ScaleX="1" ScaleY="1"/></Canvas.RenderTransform>
+      <Path x:Name="BubbleShape" Fill="{StaticResource Pearl}" Stroke="{StaticResource Rim}" StrokeThickness="2.25"
+            StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+            Data="M 40,4 H 270 Q 296,4 296,30 V 123 Q 296,149 270,149 H 131 Q 125,149 122,154 L 115,165 Q 112,170 109,165 L 102,154 Q 99,149 93,149 H 40 Q 14,149 14,123 V 30 Q 14,4 40,4 Z">
+        <Path.Effect><DropShadowEffect Color="#1B3747" Direction="270" ShadowDepth="4" BlurRadius="12" Opacity="0.22"/></Path.Effect>
+      </Path>
+      <Path Stroke="#CFFFFFFF" StrokeThickness="1.7" IsHitTestVisible="False"
+            Data="M 18,50 V 30 Q 18,8 40,8 H 270 Q 292,8 292,30 V 123 Q 292,145 270,145 H 228"/>
+      <Path Fill="#3063A8AB" IsHitTestVisible="False" Data="M 267,144 Q 285,141 291,126 Q 289,144 267,144 M 254,143 L 262,140 260,144 Z"/>
+      <Grid x:Name="SceneText" Canvas.Left="31" Canvas.Top="13" Width="248" Height="124" RenderTransformOrigin="0.5,0.5">
+        <Grid.RenderTransform><ScaleTransform x:Name="TextFacingScale"/></Grid.RenderTransform>
+        <Grid x:Name="QuotaText" VerticalAlignment="Center" Height="124">
+          <Grid.RowDefinitions><RowDefinition Height="28"/><RowDefinition Height="96"/></Grid.RowDefinitions>
+          <Grid x:Name="HeaderRow" Height="28">
+            <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="28"/></Grid.ColumnDefinitions>
+            <Canvas Width="24" Height="20" VerticalAlignment="Center" Margin="0,0,5,0" IsHitTestVisible="False">
+              <Path Fill="#246572" Data="M 0,4 Q 5,5 8,9 L 10,15 Q 4,13 2,9 L 6,10 Q 2,8 0,4 M 24,4 Q 19,5 16,9 L 14,15 Q 20,13 22,9 L 18,10 Q 22,8 24,4"/>
+              <Path Fill="#F3FBFB" Stroke="#245764" StrokeThickness="1.5" StrokeLineJoin="Round" Data="M12,1 L17,10 12,19 7,10Z"/>
+              <Path Fill="{StaticResource Iris}" Data="M12,5 L15,10 12,15 9,10Z"/>
+            </Canvas>
+            <TextBlock x:Name="Header" Grid.Column="1" Text="剩余额度" VerticalAlignment="Center" MaxWidth="100" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"
+                       FontSize="14" LineHeight="16" LineStackingStrategy="BlockLineHeight" FontWeight="Bold" Foreground="#143E48" IsHitTestVisible="False"/>
+            <TextBlock x:Name="PlanName" Grid.Column="2" Margin="7,0,3,0" VerticalAlignment="Center" FontSize="12" FontFamily="Segoe UI, Microsoft YaHei UI"
+                       FontWeight="SemiBold" Foreground="#5A7279" TextTrimming="CharacterEllipsis" IsHitTestVisible="False"/>
+            <Border x:Name="EffortTag" Grid.Column="3" HorizontalAlignment="Right" Background="#D8F2EB" CornerRadius="10" VerticalAlignment="Center" Padding="8,2" Margin="0,0,4,0">
+              <StackPanel Orientation="Horizontal">
+                <Path Fill="#188674" Data="M5,0 Q6.2,4 10,5 Q6.2,6.1 5,10 Q3.7,6.1 0,5 Q3.8,4 5,0" Width="10" Height="10" VerticalAlignment="Center" Margin="0,0,4,0"/>
+                <TextBlock x:Name="EffortText" Text="龙娘" FontSize="11.5" Foreground="#136458" FontWeight="SemiBold" VerticalAlignment="Center"/>
+              </StackPanel>
+            </Border>
+            <Button x:Name="Refresh" Grid.Column="4" Width="26" Height="26" ToolTip="立即刷新额度" AutomationProperties.Name="刷新额度">
+              <Path x:Name="RefreshIcon" Width="16" Height="16" Data="M 14,6 A 6.1,6.1 0 1 0 13.7,10.8 M 14,1.7 L14,6 9.7,6" 
+                    Stroke="{Binding Foreground,RelativeSource={RelativeSource AncestorType=Button}}" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeThickness="1.6" RenderTransformOrigin="0.5,0.5">
+                <Path.RenderTransform><RotateTransform/></Path.RenderTransform>
+              </Path>
+            </Button>
+          </Grid>
+          <StackPanel x:Name="Dual" Grid.Row="1" VerticalAlignment="Center">
+            <Grid x:Name="ShortRow" Height="44" Margin="0,1,0,0" IsHitTestVisible="False">
+              <Grid.ColumnDefinitions><ColumnDefinition Width="184"/><ColumnDefinition Width="64"/></Grid.ColumnDefinitions>
+              <Grid.RowDefinitions><RowDefinition Height="19"/><RowDefinition Height="7"/><RowDefinition Height="18"/></Grid.RowDefinitions>
+              <TextBlock x:Name="ShortLabel" Text="5 小时" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" Foreground="#233D50"/>
+              <Border Grid.Row="1" Height="5" Background="#D9E8E9" CornerRadius="2.5">
+                <Border x:Name="ShortBar" Background="#238579" CornerRadius="2.5" Width="0" HorizontalAlignment="Left"/>
+              </Border>
+              <TextBlock x:Name="ShortReset" Grid.Row="2" Text="等待额度数据" FontSize="12.5" Foreground="#496777" VerticalAlignment="Center"/>
+              <TextBlock Grid.Column="1" Grid.RowSpan="3" x:Name="ShortLeft" Text="—" FontFamily="Segoe UI" FontSize="21" FontWeight="Bold" Foreground="#21505D" VerticalAlignment="Center" TextAlignment="Right"/>
+              <TextBlock x:Name="ShortUsed" Visibility="Collapsed" Text="已用 —"/>
+            </Grid>
+            <Grid x:Name="WeekRow" Height="44" Margin="0,4,0,0" IsHitTestVisible="False">
+              <Grid.ColumnDefinitions><ColumnDefinition Width="184"/><ColumnDefinition Width="64"/></Grid.ColumnDefinitions>
+              <Grid.RowDefinitions><RowDefinition Height="19"/><RowDefinition Height="7"/><RowDefinition Height="18"/></Grid.RowDefinitions>
+              <TextBlock x:Name="WeekLabel" Text="每周" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" Foreground="#233D50"/>
+              <Border Grid.Row="1" Height="5" Background="#D9E8E9" CornerRadius="2.5">
+                <Border x:Name="WeekBar" Background="#238579" CornerRadius="2.5" Width="0" HorizontalAlignment="Left"/>
+              </Border>
+              <TextBlock x:Name="WeekReset" Grid.Row="2" Text="等待额度数据" FontSize="12.5" Foreground="#496777" VerticalAlignment="Center"/>
+              <TextBlock Grid.Column="1" Grid.RowSpan="3" x:Name="WeekLeft" Text="—" FontFamily="Segoe UI" FontSize="21" FontWeight="Bold" Foreground="#21505D" VerticalAlignment="Center" TextAlignment="Right"/>
+              <TextBlock x:Name="WeekUsed" Visibility="Collapsed" Text="已用 —"/>
+            </Grid>
+          </StackPanel>
+          <Grid x:Name="Solo" Grid.Row="1" Visibility="Collapsed" IsHitTestVisible="False">
+            <Grid.ColumnDefinitions><ColumnDefinition Width="96"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+            <Grid Width="90" Height="90" HorizontalAlignment="Left" VerticalAlignment="Center">
+              <Ellipse Margin="4" Fill="#D7FFFFFF" Stroke="#E0EEEC" StrokeThickness="7"/>
+              <Path x:Name="RingArc" Stroke="{StaticResource Iris}" StrokeThickness="7" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+              <Canvas IsHitTestVisible="False">
+                <Path x:Name="RingEnd" Data="M 5,0 L 10,5 5,10 0,5 Z" Stroke="#FFFFFF" StrokeThickness="1.4" StrokeLineJoin="Round" Fill="#E9AD4A"/>
+              </Canvas>
+              <Viewbox Width="64" Height="49" Stretch="Uniform" StretchDirection="DownOnly" HorizontalAlignment="Center" VerticalAlignment="Center">
+                <StackPanel Orientation="Horizontal">
+                  <TextBlock x:Name="SoloNumber" Text="—" FontFamily="Segoe UI" FontWeight="Bold" FontSize="33" Foreground="#153F50"/>
+                  <TextBlock x:Name="SoloPercent" Text="%" FontFamily="Segoe UI" FontWeight="SemiBold" FontSize="16" Foreground="{Binding Foreground, ElementName=SoloNumber}" VerticalAlignment="Bottom" Margin="1,0,0,6"/>
+                </StackPanel>
+              </Viewbox>
+            </Grid>
+            <StackPanel Grid.Column="1" Margin="7,3,0,0" VerticalAlignment="Center">
+              <StackPanel Orientation="Horizontal">
+                <TextBlock x:Name="SoloLabel" Foreground="#153A4C" FontSize="15" FontWeight="Bold" Text="每周" VerticalAlignment="Center" MaxWidth="78" TextTrimming="CharacterEllipsis"/>
+                <TextBlock x:Name="SoloUsed" Foreground="#57727B" FontSize="12" Text="已用 —" VerticalAlignment="Center" Margin="9,0,0,0"/>
+              </StackPanel>
+              <Viewbox Height="24" StretchDirection="DownOnly" HorizontalAlignment="Left" Margin="0,4,0,2">
+                <TextBlock x:Name="SoloCountdown" FontSize="15" Foreground="#214A58" Text="正在读取"/>
+              </Viewbox>
+              <StackPanel Orientation="Horizontal" x:Name="SoloDateRow" Height="20">
+                <Path Width="14" Height="14" VerticalAlignment="Center" Stroke="#38877F" StrokeThickness="1.35" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" 
+                      Data="M 3,3 H 11 Q 13,3 13,5 V11 Q13,13 11,13 H3 Q1,13 1,11 V5 Q1,3 3,3 M 1,6 H13 M4,1 V4 M10,1 V4 M4,9 H5 M8,9 H9"/>
+                <TextBlock x:Name="SoloDate" Margin="6,0,0,0" VerticalAlignment="Center" Text="—" FontSize="12.5" Foreground="#466B79"/>
+              </StackPanel>
+            </StackPanel>
+          </Grid>
+          <StackPanel x:Name="NoData" Grid.Row="1" Visibility="Collapsed" VerticalAlignment="Center" HorizontalAlignment="Center" IsHitTestVisible="False">
+            <TextBlock x:Name="EmptyTitle" Text="正在读取额度…" FontSize="16" FontWeight="SemiBold" Foreground="#214957" TextAlignment="Center"/>
+            <TextBlock x:Name="EmptyHint" Text="稍后会自动更新" Margin="0,5,0,0" FontSize="12" Foreground="#496C79" MaxWidth="233" TextTrimming="CharacterEllipsis" TextAlignment="Center"/>
+          </StackPanel>
+          <TextBlock x:Name="Status" Visibility="Collapsed" Text="正在读取额度…"/>
+        </Grid>
+        <TextBlock x:Name="QuoteText" Visibility="Collapsed" HorizontalAlignment="Center" VerticalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" FontSize="20" FontWeight="Bold" LineHeight="25" Foreground="#255262" IsHitTestVisible="False" Text="我在这儿，慢慢来就好。"/>
+      </Grid>
+      <Ellipse x:Name="LiveDot" Visibility="Collapsed" Canvas.Left="134" Canvas.Top="17" Width="4" Height="4" Fill="#9B86C1" IsHitTestVisible="False"/>
+    </Canvas>
+    <Path x:Name="Tail" Canvas.Left="108" Canvas.Top="182" Width="25" Height="18" Stretch="Fill"
+          Fill="#FFF3C7" Stroke="#B3843A" StrokeThickness="2" StrokeLineJoin="Round" RenderTransformOrigin="0.5,0.5"
+          Data="M 11,0 Q 12.5,7 22,9 Q 12.5,11 11,18 Q 9.5,11 0,9 Q 9.5,7 11,0 Z">
+      <Path.RenderTransform><ScaleTransform/></Path.RenderTransform>
+    </Path>
+    <Path x:Name="TailNear" Canvas.Left="142" Canvas.Top="214" Width="17" Height="12" Stretch="Fill"
+          Fill="#9AF2D9" Stroke="#236676" StrokeThickness="1.5" StrokeLineJoin="Round" RenderTransformOrigin="0.5,0.5"
+          Data="M 8,0 L 16,6 8,12 0,6 Z">
+      <Path.RenderTransform><ScaleTransform/></Path.RenderTransform>
+    </Path>
+    <Image x:Name="PreviousGirl" Canvas.Left="142" Canvas.Top="142" Width="208" Height="208" Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality" IsHitTestVisible="False" Opacity="0"/>
+    <Image x:Name="Girl" Canvas.Left="142" Canvas.Top="142" Width="208" Height="208" Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality" Cursor="Hand"
+           ToolTip="点角色看额度，点气泡看语录。拖动调整位置，右键设置。"/>
+    <Border x:Name="QuotaCharm" Canvas.Left="74" Canvas.Top="193" Width="78" Height="34" CornerRadius="17" Cursor="Hand"
+            Visibility="Collapsed" BorderBrush="#FCFFFE" BorderThickness="1.5" RenderTransformOrigin="0.5,0.5">
+      <Border.Background>
+        <LinearGradientBrush StartPoint="0,0" EndPoint="0.8,1">
+          <GradientStop Color="#235967" Offset="0"/><GradientStop Color="#102F43" Offset="1"/>
+        </LinearGradientBrush>
+      </Border.Background>
+      <Border.Effect><DropShadowEffect Color="#0B2C40" ShadowDepth="2" Direction="270" BlurRadius="8" Opacity="0.32"/></Border.Effect>
+      <Grid Margin="8,2,8,5" RenderTransformOrigin="0.5,0.5">
+        <Grid.RenderTransform><ScaleTransform x:Name="CharmFacing"/></Grid.RenderTransform>
+        <Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="3"/></Grid.RowDefinitions>
+        <Viewbox StretchDirection="DownOnly" HorizontalAlignment="Center" VerticalAlignment="Center">
+          <StackPanel Orientation="Horizontal">
+            <TextBlock x:Name="CharmLabel" Text="周" FontSize="11.5" Foreground="#C7ECE4" VerticalAlignment="Center" Margin="0,1,5,0"/>
+            <TextBlock x:Name="CharmNumber" Text="—" FontSize="16" FontFamily="Segoe UI" FontWeight="Bold" Foreground="White" VerticalAlignment="Center"/>
+          </StackPanel>
+        </Viewbox>
+        <Border Grid.Row="1" CornerRadius="1.5" Width="50" Background="#496F79" HorizontalAlignment="Center">
+          <Border x:Name="CharmBar" CornerRadius="1.5" Width="0" Background="#76E7C6" HorizontalAlignment="Left"/>
+        </Border>
+      </Grid>
+    </Border>
+    <Button x:Name="MenuButton" Canvas.Left="320" Canvas.Top="162" Width="24" Height="24"
+            FontSize="15" Opacity="0" IsHitTestVisible="False" Background="#F7FDFC" ToolTip="挂件设置" AutomationProperties.Name="挂件设置">
+      <Viewbox Width="14" Height="14" Stretch="Uniform">
+        <Canvas Width="16" Height="16" UseLayoutRounding="False" SnapsToDevicePixels="False">
+          <Path x:Name="MenuIconLines" Data="M 2,4 L 14,4 M 2,8 L 14,8 M 2,12 L 14,12"
+                Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.4"
+                StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/>
+        </Canvas>
+      </Viewbox>
+    </Button>
+  </Canvas>
+  </Canvas>
+  </Viewbox>
+</Window>

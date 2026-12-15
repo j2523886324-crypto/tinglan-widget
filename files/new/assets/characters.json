@@ -1,0 +1,45 @@
+{
+  "version": 1,
+  "characters": [
+    {
+      "id": "gpt-dragon",
+      "name": "龙娘1",
+      "file": "gpt-dragon-niang-bust.png"
+    },
+    {
+      "id": "tinglan-low",
+      "name": "低  ·  眠龙",
+      "file": "tinglan/low.png"
+    },
+    {
+      "id": "tinglan-medium",
+      "name": "中  ·  初醒",
+      "file": "tinglan/medium.png"
+    },
+    {
+      "id": "tinglan-high",
+      "name": "高  ·  探爪",
+      "file": "tinglan/high.png"
+    },
+    {
+      "id": "tinglan-xhigh",
+      "name": "超高  ·  小翼",
+      "file": "tinglan/xhigh.png"
+    },
+    {
+      "id": "tinglan-max",
+      "name": "Max  ·  化形",
+      "file": "tinglan/max.png"
+    },
+    {
+      "id": "tinglan-ultra",
+      "name": "Ultra  ·  凝神",
+      "file": "tinglan/ultra.png"
+    },
+    {
+      "id": "tinglan-persistent",
+      "name": "持续  ·  听澜",
+      "file": "tinglan/persistent.png"
+    }
+  ]
+}
