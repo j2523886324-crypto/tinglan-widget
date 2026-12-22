@@ -5,7 +5,7 @@ from zipfile import ZipFile, ZipInfo, ZIP_DEFLATED
 import json, sys, re
 
 ROOT=Path(__file__).resolve().parents[1]
-NAME='Tinglan-Widget-v1.0.0-Windows'
+NAME='Tinglan-Widget-v1.1.0-Windows'
 DIST=ROOT/'dist'
 def digest(data):
     return sha256(data).hexdigest()
@@ -61,7 +61,7 @@ def main():
     target=DIST/(NAME+'.zip')
     with ZipFile(target,'w') as z:
         for name,data in sorted(contents.items()):
-            entry=ZipInfo(NAME+'/'+name,(2026,12,15,0,0,0))
+            entry=ZipInfo(NAME+'/'+name,(2026,12,22,0,0,0))
             entry.create_system=0
             entry.external_attr=0x20
             z.writestr(entry,data,compress_type=ZIP_DEFLATED,compresslevel=7)

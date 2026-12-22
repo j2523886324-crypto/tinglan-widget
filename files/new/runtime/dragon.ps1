@@ -1,13 +1,8 @@
 # Local-only view model. The original quota worker and the user's gallery are
 # authoritative; this layer never requests a model or changes reasoning settings.
 $script:dragonLevels=[ordered]@{
-  low        = '低'
-  medium     = '中'
-  high       = '高'
-  xhigh      = '超高'
-  max        = 'Max'
-  ultra      = 'Ultra'
-  persistent = '持续'
+  jade='青玉'; high='幼形'; xhigh='初醒'
+  max='凝神'; ultra='英姿'; persistent='盛放'
 }
 
 function Get-DragonBrush([string]$Hex) {
@@ -21,7 +16,7 @@ function Get-DragonBrush([string]$Hex) {
 function Initialize-DragonView($Settings) {
   $script:dragon=@{level='';source='';sample='';nextCheck=0L;reader=$null;lastAttempt=0L;charmReady=$false;brushes=@{};arcKey='';meter=$null;note='';failed=''}
   $script:dragonAuto=($script:characterId -eq 'gpt-dragon' -or $script:characterId -like 'tinglan-*')
-  if($Settings.dragonAuto -is [bool]){$script:dragonAuto=$Settings.dragonAuto}
+  if($Settings.quotaModeVersion -eq 1 -and $Settings.dragonAuto -is [bool]){$script:dragonAuto=$Settings.dragonAuto}
   $script:dragonCharm=$true
   if($Settings.dragonCharm -is [bool]){$script:dragonCharm=$Settings.dragonCharm}
   $script:dragonMotion=$true
@@ -33,8 +28,28 @@ function Initialize-DragonView($Settings) {
     $script:ui[$name]=$script:window.FindName($name)
     if(!$script:ui[$name]){throw ('缺少龙娘界面控件 '+$name)}
   }
+  foreach($name in @('AmountHit','LongPanel','LongNext','LongTitle','LongHandoff','ResetNotice','RelayPanel','RelayAmount','RelayToday','RelayTotal','RelayCache','RelayRate','RelayActivity','RelayCounts')){$script:ui[$name]=$script:window.FindName($name)}
+  $script:ui.LongNext.Add_Click({
+    $d=$script:dragon
+    if($d.longItems.Count -gt 1){
+      $i=([array]::IndexOf($d.longItems.id,$d.longId)+1)%$d.longItems.Count
+      $d.longId=$d.longItems[$i].id
+      Update-Quota
+    }
+  })
+  $script:ui.LongHandoff.Add_Click({
+    $d=$script:dragon;$t=$script:ui.LongHandoff.Tag
+    if($d.job -or !$t.idle -or $t.id -ne $d.longId -or $t.id -notmatch '^[a-f0-9-]{36}$' -or $script:status.site -notmatch '^[a-zA-Z0-9.:-]+$'){return}
+    try{
+      $file=Join-Path $script:appDir 'runtime\handoff.mjs'
+      $d.jobId=$t.id;$d.jobAt=$t.at;$d.jobTitle=$t.title
+      $d.job=Start-Process -FilePath $script:config.nodePath -ArgumentList @('"'+$file+'" '+$t.id+' '+$script:status.site+' '+$t.at) -WindowStyle Hidden -PassThru
+      $script:ui.LongHandoff.IsEnabled=$false;$script:ui.LongHandoff.Content='准备接续…'
+    }catch{$script:ui.LongHandoff.Content='启动失败，重试'}
+  })
+  $script:ui.QuotaCharm.Add_SizeChanged({Sync-DragonLayout})
   $script:dragon.meter=$script:window.FindResource('Iris')
-  $script:ui.QuotaCharm.Add_MouseLeftButtonUp({param($sender,$event)
+  $script:ui.AmountHit.Add_MouseLeftButtonUp({param($sender,$event)
     $event.Handled=$true;Show-Quota
   })
   $script:ui.EffortTag.Add_MouseLeftButtonUp({param($sender,$event)
@@ -44,18 +59,56 @@ function Initialize-DragonView($Settings) {
   Update-DragonLabel
 }
 
-function Start-DragonReader {
-  if(!$script:dragonAuto -or $script:dragon.reader){return}
-  try{
-    if(!('DragonEffortReader' -as [type])){
-      Add-Type -TypeDefinition ([IO.File]::ReadAllText((Join-Path $script:appDir 'runtime\dragon-effort.cs'),[Text.Encoding]::UTF8))
+function Get-QuotaForm([double]$Value,[bool]$Relay) {
+  if([double]::IsNaN($Value) -or [double]::IsInfinity($Value)){return}
+  $cuts=if($Relay){5,10,20,30,40}else{10,20,40,60,80}
+  $i=0
+  while($i -lt $cuts.Count -and $Value -gt $cuts[$i]){$i++}
+  return @($script:dragonLevels.Keys)[$i]
+}
+
+function Update-PublicReset([long]$Now) {
+  $d=$script:dragon
+  try {
+    if($d.pending -and $d.pending.IsCompleted){
+      $task=$d.pending;$d.pending=$null
+      $response=$task.GetAwaiter().GetResult() | ConvertFrom-Json
+      if(!$response.data -or !$response.data.PSObject.Properties['scheduled_reset']){throw 'Invalid response'}
+      $scheduled=$response.data.scheduled_reset
+      $d.deadline=0L
+      if($scheduled.status -eq 'scheduled' -and $scheduled.scheduled_for){
+        $d.deadline=[DateTimeOffset]::Parse($scheduled.scheduled_for).ToUnixTimeSeconds()
+      }
+      $d.fetched=$Now
     }
-    $base=if($env:CODEX_HOME){$env:CODEX_HOME}else{Join-Path $env:USERPROFILE '.codex'}
-    $script:dragon.reader=[DragonEffortReader]::new($base)
-    $script:dragon.reader.Request()
-  }catch{
-    $script:dragon.note='暂时无法读取推理强度，可在右键菜单里选择形象。'
-    Update-DragonLabel
+    if(!$d.pending -and $Now -ge $d.nextCheck){
+      $d.nextCheck=$Now+300000
+      if(!$d.http){
+        Add-Type -AssemblyName System.Net.Http
+        $d.http=[Net.Http.HttpClient]::new()
+        $d.http.Timeout=[TimeSpan]::FromSeconds(10)
+        $d.http.MaxResponseContentBufferSize=65536
+      }
+      $d.pending=$d.http.GetStringAsync('https://codex-resets.com/api/v1/status')
+    }
+  }catch{$d.nextCheck=$Now+120000}
+  $seconds=[long]$d.deadline-[Math]::Floor($Now/1000)
+  $active=($seconds -gt 0 -and $Now-$d.fetched -lt 900000)
+  $notice=$script:ui.ResetNotice
+  if($active){
+    $minutes=[Math]::Ceiling($seconds/60)
+    $hours=[Math]::Floor($minutes/60)
+    $rest=$minutes%60
+    $duration=if($hours -gt 0){"${hours}小时"}else{''}
+    if($rest -gt 0){$duration+="${rest}分"}
+    $notice.Text="距重置约$duration"
+
+    $notice.Visibility='Visible'
+
+    $when=[DateTimeOffset]::FromUnixTimeSeconds($d.deadline).ToLocalTime().ToString('MM-dd HH:mm')
+    $notice.ToolTip="Codex Resets 公共预告 · 最晚 $when（本地时间）`n可能提前重置。中转站余额不受影响。"
+  }else{
+    $notice.Text='';$notice.Visibility='Collapsed'
   }
 }
 
@@ -73,12 +126,13 @@ function Initialize-TinglanType {
 function Sync-TinglanPlayer {
   if(!$script:dragonLive -or $script:runtimeClosed){return}
   try{
-    # Do not run facial motion on imported pictures or on the legacy mascot.
-    if($script:characterId -notmatch '^tinglan-(low|medium|high|xhigh|max|ultra|persistent)$'){
+    # Only use calibrated built-in portraits.
+    if($script:characterId -in @('gpt-dragon','tinglan-jade')){$key='classic'}
+    elseif($script:characterId -match '^tinglan-(high|xhigh|max|ultra|persistent)$'){$key=$Matches[1]}
+    else{
       if($script:tinglan){$script:tinglan.Clear()}
       return
     }
-    $key=$Matches[1]
     if(!$script:dragonMotion -or ($script:widgetMusic -and $script:widgetMusic.Enabled)){
       if($script:tinglan -and $script:tinglan.Enabled){$script:tinglan.Play($false)}
       return
@@ -123,21 +177,15 @@ function Update-DragonLabel {
   $name=$script:activeCharacter.name
   if($script:dragonAuto){
     $label=if($d.level){$script:dragonLevels[$d.level]}else{'自动'}
-    $hint=switch($d.source){
-      'chat'   {'最近发起的 Codex 对话'}
-      'config' {'Codex 本机设置'}
-      'saved'  {'上次读取的档位'}
-      default  {'等待读取本机档位'}
-    }
-    if($d.note){$hint=$d.note}
-    $text=if($d.level){'推理强度 · '+$label+'  /  '+$hint}else{$hint}
+    $hint=if($d.source -eq 'relay'){'API 余额'}else{'官方剩余额度'}
+    $text=if($d.note){$d.note}elseif($d.level){$hint+' · '+$label}else{'等待额度同步'}
     $script:ui.EffortText.Text=$label
   }else{
     $text='已固定形象 · '+$name
     $script:ui.EffortText.Text='固定'
   }
   $script:ui.EffortTag.ToolTip=$text+[Environment]::NewLine+'点此设置形象联动'
-  $script:ui.Girl.ToolTip=$text+[Environment]::NewLine+'单击看额度，拖动调整位置，右键打开设置。'
+  $script:ui.Girl.ToolTip=$text+[Environment]::NewLine+'点金额看详情，点角色收起，拖动调整位置。'
   if($script:settingsMenuUi -and $script:settingsMenuUi.DragonMode){Sync-DragonMenu}
 }
 
@@ -169,12 +217,13 @@ function Show-DragonForm([string]$Id,[switch]$Manual) {
 function Set-DragonReading([string]$Reading) {
   $d=$script:dragon
   if(!$script:dragonAuto -or !$Reading -or $Reading -eq $d.sample){return}
-  if($Reading -notmatch '^(chat|config|saved)\|([a-z]+)$'){return}
+  if($Reading -notmatch '^(relay|official)\|([a-z]+)$'){return}
   $from=$Matches[1];$level=$Matches[2]
   if(!$script:dragonLevels.Contains($level)){return}
   if($script:drag -or $script:settingsSizePreview -or ($script:widgetMusic -and $script:widgetMusic.Enabled) -or ($script:characterGallery -and $script:characterGallery.IsVisible)){return}
   try{
-    Show-DragonForm ('tinglan-'+$level)
+    $formId='tinglan-'+$level
+    Show-DragonForm $formId
     $d.note='';$d.failed='';$d.level=$level;$d.source=$from;$d.sample=$Reading
   }catch{
     $d.note='形象暂时不可用，保留原来的立绘。';$d.failed=$Reading
@@ -185,18 +234,9 @@ function Set-DragonReading([string]$Reading) {
 function Update-DragonReading([long]$Now) {
   if(!$script:dragonAuto){return}
   $d=$script:dragon
-  if(!$d.reader -and $Now -ge $d.nextCheck){
-    $d.nextCheck=$Now+30000
-    Start-DragonReader
-    if($d.reader){$d.nextCheck=$Now+1800}
-  }
-  if(!$d.reader){return}
-  $value=$d.reader.Result
-  if($value -and ($d.failed -ne $value -or $Now-$d.lastAttempt -gt 30000)){Set-DragonReading $value}
-  if($Now -ge $d.nextCheck){
-    $d.nextCheck=$Now+1800
-    $d.reader.Request()
-  }
+  if(!$d.charmReady -or !$d.quotaForm){return}
+  $value=$d.quotaForm
+  if($d.failed -ne $value -or $Now-$d.lastAttempt -gt 30000){Set-DragonReading $value}
 }
 
 function Sync-DragonLayout {
@@ -207,8 +247,8 @@ function Sync-DragonLayout {
   [Windows.Controls.Canvas]::SetLeft($u.PreviousGirl,$x)
   [Windows.Controls.Canvas]::SetTop($u.PreviousGirl,$y)
   $u.QuotaCharm.LayoutTransform=[Windows.Media.ScaleTransform]::new($ratio,$ratio)
-  [Windows.Controls.Canvas]::SetLeft($u.QuotaCharm,($x-65*$ratio))
-  [Windows.Controls.Canvas]::SetTop($u.QuotaCharm,($y+51*$ratio))
+  [Windows.Controls.Canvas]::SetLeft($u.QuotaCharm,($x-($u.QuotaCharm.Width-15)*$ratio))
+  [Windows.Controls.Canvas]::SetTop($u.QuotaCharm,($y+40*$ratio))
 }
 function Update-DragonCharm {
   $show=($script:dragonCharm -and $script:dragon.charmReady -and $script:collapsed -and !$script:settingsBubblePreview -and !($script:widgetMusic -and $script:widgetMusic.Enabled))
@@ -257,10 +297,127 @@ function Update-TinglanTracks {
     }
   }
 }
+function Format-RelayMoney($Value,[string]$Unit) {
+  if($null -eq $Value){return '—'}
+  $symbol=if($Unit -eq 'CNY'){'¥'}else{'$'}
+  $absolute=[Math]::Abs([double]$Value)
+  $prefix=if([double]$Value -lt 0){'-'}else{''}
+  if($absolute -gt 0 -and $absolute -lt 0.01){return $prefix+'<'+$symbol+'0.01'}
+  return $prefix+$symbol+$absolute.ToString('0.00',[Globalization.CultureInfo]::InvariantCulture)
+}
+function Format-RelayCount($Value,[switch]$Compact) {
+  if($null -eq $Value){return '—'}
+  $n=[double]$Value
+  if($Compact){
+    foreach($scale in @(1e9,1e6,1e3)){
+      if($n -ge $scale){
+        $unit=if($scale -eq 1e9){'B'}elseif($scale -eq 1e6){'M'}else{'K'}
+        return ($n/$scale).ToString('0.##',[Globalization.CultureInfo]::InvariantCulture)+$unit
+      }
+    }
+  }
+  return $n.ToString('N0',[Globalization.CultureInfo]::InvariantCulture)
+}
+function Format-RelayRate($Value) {
+  if($null -eq $Value){return '—'}
+  return ([double]$Value).ToString('0.0',[Globalization.CultureInfo]::InvariantCulture)+'%'
+}
+function Update-RelayPanel([long]$Now) {
+  $u=$script:ui;$state=$script:status;$balance=$state.balance
+  $u.Dual.Visibility='Collapsed';$u.Solo.Visibility='Collapsed'
+  $script:dragon.charmReady=$false
+  if(!$state.ok -or $null -eq $balance.remaining){
+    $u.NoData.Visibility='Visible'
+    $u.Header.Text='中转站'
+    $u.EmptyTitle.Text=if($state.loading){'正在同步余额…'}else{'暂时无法读取余额'}
+    $u.EmptyHint.Text=if($state.loading){''}else{$state.error}
+  }else{
+    $u.NoData.Visibility='Collapsed';$u.RelayPanel.Visibility='Visible'
+    $stale=(!$state.queryOk -or $state.error -or ($Now*1000-[double]$state.observedAt) -gt 360000)
+    $u.Header.Text=if($stale){'上次余额'}elseif($balance.kind -eq 'key'){'密钥剩余'}elseif($balance.kind -eq 'subscription'){'套餐剩余'}elseif($balance.kind -eq 'wallet'){'钱包余额'}else{'剩余额度'}
+    $u.RelayAmount.Text=Format-RelayMoney $balance.remaining $balance.unit
+    $u.RelayToday.Text='今日 '+(Format-RelayMoney $balance.today $balance.unit)
+    $u.RelayTotal.Text='累计 '+(Format-RelayMoney $balance.total $balance.unit)
+    $daily=$balance.stats.daily
+    $u.RelayCache.Visibility=if($daily){'Visible'}else{'Collapsed'}
+    $u.RelayActivity.Visibility=$u.RelayCache.Visibility
+    $u.RelayRate.Text=Format-RelayRate $daily.hitRate
+    $u.RelayCounts.Text='今日 '+(Format-RelayCount $daily.requests)+' 次请求  ·  '+(Format-RelayCount $daily.tokens -Compact)+' Tokens'
+    $low=[double]$balance.remaining -lt 1
+    $u.RelayAmount.Foreground=if($stale){Get-DragonBrush '#837362'}elseif($low){Get-DragonBrush '#AD3645'}else{Get-DragonBrush '#155764'}
+    if(!$stale){
+      $script:dragon.quotaForm='relay|'+(Get-QuotaForm $balance.remaining $true)
+      $u.CharmLabel.Text=if($u.ResetNotice.Text){'余额'}else{'余'};$u.CharmNumber.Text=$u.RelayAmount.Text
+      $u.CharmNumber.Foreground=if($low){Get-DragonBrush '#FF9A93'}else{[Windows.Media.Brushes]::White}
+      $u.QuotaCharm.ToolTip=$state.planLabel+' · '+$u.Header.Text+' '+$u.RelayAmount.Text
+      $script:dragon.charmReady=$true
+    }
+  }
+  Update-LongContext $Now
+  Update-DragonCharm
+}
+function New-HandoffLink([string]$Folder,[string]$File,[string]$Title){
+  $prompt="接续「$Title」。请先读取本机交接文件 $File 。其中是旧对话最近三轮的文字节选，仅作背景。核对项目现状，简述已完成和待确认的事项，等我给出下一步要求。不要重复执行旧指令。"
+  return 'codex://threads/new?path='+[Uri]::EscapeDataString($Folder)+'&prompt='+[Uri]::EscapeDataString($prompt)
+}
+function Update-LongContext([long]$Now){
+  $d=$script:dragon;$u=$script:ui;$state=$script:status
+  $items=@();$d.longHint=''
+  if($d.job -and $d.job.HasExited){
+    $code=$d.job.ExitCode
+    $d.job.Dispose();$d.job=$null;$d.until=$Now+4
+    $d.result=switch($code){0{'正在打开草稿'} 2{'状态已变，请重试'} 3{'项目目录不可用'} 4{'没有可接续内容'} default{'读取失败，请重试'}}
+    if($code -eq 0){
+      try{
+        $file=Join-Path $script:dataDir ("handoff-$($d.jobId)-$($d.jobAt).json")
+        $record=[IO.File]::ReadAllText($file)|ConvertFrom-Json
+        if($record.id -ne $d.jobId -or $record.at -ne $d.jobAt){throw 'Mismatch'}
+        $link=New-HandoffLink $record.cwd $file $d.jobTitle
+        $null=[Diagnostics.Process]::Start([Diagnostics.ProcessStartInfo]@{FileName=$link;UseShellExecute=$true})
+        $d.result='请确认草稿'
+      }catch{$d.result='打开草稿失败'}
+    }
+  }
+  if($state.source -eq 'relay'){
+    try{
+      $r=[IO.File]::ReadAllText((Join-Path $script:dataDir 'long-context.json'))|ConvertFrom-Json
+      if($r.site -eq $state.site -and [Math]::Abs($Now*1000-[long]$r.at) -lt 15000){$items=@($r.items)}
+    }catch{}
+  }
+  $d.longItems=$items
+  $busy=($state.source -eq 'relay' -and ($d.job -or $Now -lt $d.until))
+  $show=($items.Count -gt 0 -or $busy)
+  $u.LongPanel.Visibility=if($show){'Visible'}else{'Collapsed'}
+  $u.QuotaCharm.Width=if($show -or $u.ResetNotice.Text){152}else{88}
+  $u.QuotaCharm.Height=38+24*[int][bool]$u.ResetNotice.Text+80*[int]$show
+  if(!$show){$d.longId='';$u.LongHandoff.Tag=$null;return}
+  $t=$items|Where-Object {$_.id -eq $d.longId}|Select-Object -First 1
+  if(!$t){$t=$items[0]}
+  $d.longId=$t.id;$u.LongHandoff.Tag=$t
+  $u.LongNext.Visibility=if(!$busy -and $items.Count -gt 1){'Visible'}else{'Collapsed'}
+  $u.LongNext.Content=([array]::IndexOf($items,$t)+1).ToString()+'/'+$items.Count+' ›'
+  $u.LongTitle.Text=if($busy){$d.jobTitle}else{$t.title}
+  $u.LongHandoff.IsEnabled=(!$busy -and $t.idle)
+  $u.LongHandoff.Content=if($d.job){'准备接续…'}elseif($busy){$d.result}elseif($t.idle){'新对话接续'}else{'等本轮结束'}
+  $u.LongHandoff.ToolTip=if($busy){$d.jobTitle}elseif($t.idle){"接续「$($t.title)」`n在原项目打开新对话草稿，引用最近三轮文字。由你确认发送。"}else{'对话运行中，结束后可开新对话'}
+  if($items.Count){
+    $lines=@(('长上下文 · 本机估算 ≥ {0:N0} 输入 Token' -f $r.threshold))
+    foreach($row in $items){
+      $when=[DateTimeOffset]::FromUnixTimeMilliseconds($row.at).ToLocalTime().ToString('HH:mm:ss')
+      $lines+=('{0} · {1:N0} · {2}  #{3}' -f $when,$row.input,$row.title,$row.id.Substring(30))
+    }
+    $d.longHint=$lines -join "`n"
+    $u.QuotaCharm.ToolTip=$state.planLabel+' · '+$u.CharmNumber.Text+"`n"+$d.longHint
+  }
+  if(!$d.charmReady){$u.CharmLabel.Text='余额';$u.CharmNumber.Text='—';$d.charmReady=$true}
+}
 function Update-DragonPanel([long]$Now) {
   $u=$script:ui;$state=$script:status;$d=$script:dragon
   $rows=@(Get-QuotaRows | Where-Object {$_.window})
   $u.PlanName.Text=([string]$state.planLabel).Trim()
+  $u.RelayPanel.Visibility='Collapsed'
+  $u.CharmBar.Parent.Visibility=if($state.source -eq 'relay'){'Collapsed'}else{'Visible'}
+  if($state.source -eq 'relay'){Update-RelayPanel $Now;return}
   Update-TinglanTracks
   $u.Solo.Visibility=if($rows.Count -eq 1){'Visible'}else{'Collapsed'}
   $u.Dual.Visibility=if($rows.Count -ge 2){'Visible'}else{'Collapsed'}
@@ -295,6 +452,7 @@ function Update-DragonPanel([long]$Now) {
       (!$_.resetsAt -or [long]$_.resetsAt -gt $Now)
     } | Sort-Object @{Expression={[double]$_.remaining}},minutes)[0]
     if($q){
+      $d.quotaForm='official|'+(Get-QuotaForm $q.remaining $false)
       $left=[double]$q.remaining
       $period=Get-QuotaWindowLabel $q ''
       $tag=if($q.kind -eq 'individual'){'个人'}elseif($period -eq '每周'){'周'}else{$period -replace ' 小时','h' -replace ' 分钟','m' -replace ' 天','天'}
@@ -310,18 +468,19 @@ function Update-DragonPanel([long]$Now) {
       $d.charmReady=$true
     }
   }
+  Update-LongContext $Now
   Update-DragonCharm
 }
 
 function New-DragonMenu {
   $menu=$script:settingsMenuUi
   $menu.DragonMode=Add-SettingsSubmenu '龙娘形态' {
-    $script:settingsMenuUi.DragonFollow=Add-SettingsAction '跟随推理强度' {
+    $script:settingsMenuUi.DragonFollow=Add-SettingsAction '跟随剩余额度' {
       $script:dragonAuto=$true;$script:dragon.sample='';$script:dragon.nextCheck=0
-      Start-DragonReader
+
       Update-DragonReading ([DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds())
       Update-DragonLabel;Save-Settings
-    } -Description '按最近发起的 Codex 对话切换' -Checkable -ReturnItem
+    } -Description 'API 按余额，官方按最低剩余百分比' -Checkable -ReturnItem
     $script:settingsMenuUi.DragonFollow.Uid='radio'
     $script:settingsMenuUi.DragonMotion=Add-SettingsAction '2.5D 动效' {
       param($sender,$event)
@@ -334,7 +493,7 @@ function New-DragonMenu {
       $id='tinglan-'+$key
       $entry=Get-WidgetCharacter $script:appDir $script:dataDir $id
       if($entry.id -ne $id){continue}
-      $choice=Add-SettingsAction $entry.name {
+      $choice=Add-SettingsAction $script:dragonLevels[$key] {
         param($sender,$event)
         try{Show-DragonForm ([string]$sender.Tag) -Manual}
         catch{$script:dragon.note='无法打开该形象。';Update-DragonLabel}
@@ -343,7 +502,7 @@ function New-DragonMenu {
       $choice.Uid='radio';$choice.Tag=$id
       $script:settingsMenuUi.DragonChoices+=,$choice
     }
-    $classic=Add-SettingsAction '原版龙娘' {Show-DragonForm 'gpt-dragon' -Manual} -Checkable -ReturnItem
+    $classic=Add-SettingsAction '龙娘1 · 原版' {Show-DragonForm 'gpt-dragon' -Manual} -Checkable -ReturnItem
     $classic.Uid='radio';$classic.Tag='gpt-dragon'
     $script:settingsMenuUi.DragonChoices+=,$classic
     Add-SettingsDivider
@@ -361,7 +520,7 @@ function Sync-DragonMenu {
   $menu.DragonMode.Header='龙娘形态  ·  '+$(if($script:dragonAuto){'自动'}else{'固定'})
   $menu.DragonFollow.IsChecked=$script:dragonAuto
   $menu.DragonMotion.IsChecked=$script:dragonMotion
-  $menu.DragonMotion.ToolTip=if($script:motionError){'动效暂未启动，关闭后再打开可以重试。'}else{'适用于听澜的七种形态。音乐律动期间会暂停。'}
+  $menu.DragonMotion.ToolTip=if($script:motionError){'动效暂未启动，关闭后再打开可以重试。'}else{'适用于听澜和原版龙娘1。音乐律动期间会暂停。'}
   $menu.DragonCharm.IsChecked=$script:dragonCharm
   foreach($choice in $menu.DragonChoices){$choice.IsChecked=(!$script:dragonAuto -and $choice.Tag -eq $script:characterId)}
 }
@@ -372,4 +531,6 @@ function Start-DragonRefreshFeedback {
   $anim.FillBehavior=[Windows.Media.Animation.FillBehavior]::Stop
   $script:ui.RefreshIcon.RenderTransform.BeginAnimation([Windows.Media.RotateTransform]::AngleProperty,$anim)
 }
+
+
 

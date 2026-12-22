@@ -163,7 +163,7 @@ function Write-WidgetJson($file,$value){
   $temp=$file+'.tmp';[IO.File]::WriteAllText($temp,($value|ConvertTo-Json -Depth 6),[Text.UTF8Encoding]::new($false))
   if([IO.File]::Exists($file)){[IO.File]::Replace($temp,$file,($file+'.bak'),$true)}else{[IO.File]::Move($temp,$file)}
 }
-function Save-Settings {Write-WidgetJson $settingsFile @{layoutVersion=2;right=$script:offsetRight;left=$script:offsetLeft;bottom=$script:offsetBottom;anchor=$script:anchor;side=$script:side;scale=$script:scale;bubbleScale=$script:bubbleScale;collapsed=$script:collapsed;soundOn=$script:soundOn;soundVolume=$script:soundVolume;bubbleTapAdvance=$script:bubbleTapAdvance;hideMenu=$script:hideMenu;colorMode=$script:colorMode;colorChance=$script:colorChance;colorTextChance=$script:colorTextChance;colorPaused=$script:colorPaused;followHost=$script:followHost;desktopTopmost=$script:desktopTopmost;desktopLeft=$script:desktopLeft;desktopTop=$script:desktopTop;characterId=$script:characterId;dragonAuto=$script:dragonAuto;dragonCharm=$script:dragonCharm;dragonMotion=$script:dragonMotion;dragonTone=$script:dragonTone;autoQuoteEnabled=$script:autoQuoteEnabled;autoQuoteIntervalSeconds=$script:autoQuoteIntervalSeconds;taskCompletionBubble=$script:completionNotificationsEnabled}}
+function Save-Settings {Write-WidgetJson $settingsFile @{layoutVersion=2;right=$script:offsetRight;left=$script:offsetLeft;bottom=$script:offsetBottom;anchor=$script:anchor;side=$script:side;scale=$script:scale;bubbleScale=$script:bubbleScale;collapsed=$script:collapsed;soundOn=$script:soundOn;soundVolume=$script:soundVolume;bubbleTapAdvance=$script:bubbleTapAdvance;hideMenu=$script:hideMenu;colorMode=$script:colorMode;colorChance=$script:colorChance;colorTextChance=$script:colorTextChance;colorPaused=$script:colorPaused;followHost=$script:followHost;desktopTopmost=$script:desktopTopmost;desktopLeft=$script:desktopLeft;desktopTop=$script:desktopTop;characterId=$script:characterId;quotaModeVersion=1;dragonAuto=$script:dragonAuto;dragonCharm=$script:dragonCharm;dragonMotion=$script:dragonMotion;dragonTone=$script:dragonTone;autoQuoteEnabled=$script:autoQuoteEnabled;autoQuoteIntervalSeconds=$script:autoQuoteIntervalSeconds;taskCompletionBubble=$script:completionNotificationsEnabled}}
 function Set-WidgetCharacter([string]$Id,[switch]$NoSave) {
   if($script:widgetMusic -and $script:widgetMusic.Enabled){Stop-WidgetMusic}
   $character=Get-WidgetCharacter $script:appDir $script:dataDir $Id
@@ -414,7 +414,8 @@ function Set-BubbleState {
 }
 $script:bubbleEpoch=0;$script:closeTimer=$null
 function Restart-SceneTtl([int]$renderDelay=0,[long]$now=[DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()){
-  $script:sceneStartedAt=$now+$renderDelay;$script:sceneDeadline=$script:sceneStartedAt+5000
+  $script:sceneStartedAt=$now+$renderDelay;$ttl=if($script:bubbleMode -eq 'quota' -and $script:status.source -eq 'relay'){2200}else{5000}
+  $script:sceneDeadline=$script:sceneStartedAt+$ttl
   Set-ResetTimeMode 'countdown' $now
   if($script:resetPhaseTimer){$script:resetPhaseTimer.Stop();$script:resetPhaseTimer=$null}
   if(!$script:collapsed -and $script:bubbleMode-eq 'quota'){
@@ -481,7 +482,27 @@ function Apply-Scene {
   Update-BubbleTooltip
 }
 function Update-BubbleTooltip {
-  $copy=if($script:bubbleMode-in @('quote','completion')){$script:ui.QuoteText.Tag}else{
+  $copy=if($script:bubbleMode-in @('quote','completion')){$script:ui.QuoteText.Tag}elseif($script:status.source -eq 'relay'){
+    $b=$script:status.balance
+    $info=@([string]$script:status.site)
+    if($script:dragon.longHint){$info+=$script:dragon.longHint}
+    if($b){
+      $scope=switch($b.kind){'wallet'{'钱包余额'} 'subscription'{'套餐剩余'} 'key'{'密钥剩余'} default{'剩余额度'}}
+      $info+=$scope+' '+([double]$b.remaining).ToString('0.00######')+' '+$b.unit
+      $info+='当前密钥消费 · 今日 '+(Format-RelayMoney $b.today $b.unit)+' · 累计 '+(Format-RelayMoney $b.total $b.unit)
+      foreach($period in @('daily','lifetime')){
+        $stats=$b.stats.$period
+        if(!$stats){continue}
+        $title=if($period -eq 'daily'){'今日'}else{'累计'}
+        $info+=$title+' · 缓存命中率 '+(Format-RelayRate $stats.hitRate)+' · '+(Format-RelayCount $stats.requests)+' 次请求'
+        $info+='总计 '+(Format-RelayCount $stats.tokens)+' Tokens'
+        $info+='新增输入 '+(Format-RelayCount $stats.input)+' · 输出 '+(Format-RelayCount $stats.output)
+        $info+='缓存读取 '+(Format-RelayCount $stats.read)+' · 写入 '+(Format-RelayCount $stats.write)
+      }
+      if($b.stats){$info+='命中率按缓存读取占全部输入的比例计算。'}
+    }
+    ($info+@($script:ui.Status.Text))-join [Environment]::NewLine
+  }else{
     $parts=@()
     if($script:status.planLabel){$parts+='当前套餐：'+$script:status.planLabel}
     foreach($row in (Get-QuotaRows)){
@@ -541,10 +562,15 @@ function Switch-Scene([string]$mode){
   $script:sceneTimer.Start();Restart-SceneTtl 280
 }
 function Next-Bubble {
+  if($script:bubbleMode -eq 'quota' -and $script:status.source -eq 'relay'){Hide-Quota;return}
   if($script:collapsed){return}
   if($script:bubbleMode-eq 'quota'){Switch-Scene 'quote'}else{Hide-Quota}
 }
 function Click-Character {
+  if($script:status.source -eq 'relay'){
+    if(!$script:collapsed -and $script:bubbleMode -eq 'quota'){Hide-Quota;return}
+    if($script:collapsed -and $script:dragonCharm -and $script:dragon.charmReady){return}
+  }
   if($script:collapsed){Show-Quota}
   elseif($script:bubbleTapAdvance){Next-Bubble}
   elseif($script:bubbleMode-ne 'quota'){Switch-Scene 'quota'}
@@ -711,6 +737,16 @@ function Update-Quota {
     elseif($stamp-ne $script:statusStamp){$script:status=Get-Content -LiteralPath $file -Raw -Encoding UTF8 | ConvertFrom-Json;$script:statusStamp=$stamp}
   }catch{$script:status=$null;$script:statusStamp=0}
   $now=[DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
+  if($script:status.source -eq 'relay'){
+    $at=if($script:status.observedAt){[DateTimeOffset]::FromUnixTimeMilliseconds([long]$script:status.observedAt).ToLocalTime().ToString('MM-dd HH:mm:ss')}
+    $script:ui.Status.Text=if(!$script:status.ok){$script:status.error}elseif($script:status.error){"刷新失败 · 上次更新 $at"}else{"更新于 $at"}
+    $script:ui.Status.ToolTip=$script:ui.Status.Text
+    $script:ui.Header.ToolTip=$script:status.site
+    Update-DragonPanel $now
+    Update-BubbleTooltip
+    if($script:widgetColors){Update-WidgetColorScene}
+    return
+  }
   foreach($row in (Get-QuotaRows)){
     $prefix=$row.prefix;$q=$row.window
     $script:ui[$prefix+'Label'].Text=$row.label
@@ -771,7 +807,6 @@ $mutexKey='Local\GPTNiangUsage_'+([Convert]::ToBase64String([Text.Encoding]::UTF
 $script:mutex=[Threading.Mutex]::new($false,$mutexKey);$script:mutexOwned=$false
 try{$script:mutexOwned=$script:mutex.WaitOne(0)}catch [Threading.AbandonedMutexException]{$script:mutexOwned=$true}
 if(!$script:mutexOwned){Request-Refresh;$script:mutex.Dispose();return}
-Start-DragonReader
 $script:dragonLive=$true
 Initialize-WidgetAudio -AppDir $script:appDir -DataDir $script:dataDir
 # A stop request written while this GUI was still starting must win. Only a
@@ -977,7 +1012,7 @@ function Stop-WidgetRuntime {
   try{if($script:mutexOwned){$script:mutex.ReleaseMutex();$script:mutexOwned=$false}}catch{};try{$script:mutex.Dispose()}catch{}
 }
 function Write-WidgetPresence([bool]$visible,[long]$now){
-Write-WidgetJson (Join-Path $script:dataDir 'presence.json') @{visible=[bool]$visible;at=$now;host=$script:hostHandle.ToInt64();widget=$script:widgetHandle.ToInt64();pid=$PID;character=@{id=$script:characterId;name=$script:activeCharacter.name;motion=(Get-TinglanStatus);followEffort=[bool]$script:dragonAuto;effort=$(if($script:dragonAuto){$script:dragon.level}else{[string]::Empty});effortSource=$(if($script:dragonAuto){$script:dragon.source}else{'manual'});showRemaining=($script:ui.QuotaCharm.Visibility -eq 'Visible');galleryOpen=[bool]($script:characterGallery -and $script:characterGallery.IsVisible)};sound=(Get-WidgetAudioStatus);followHost=$script:followHost;follow=@{ready=$script:hostFollower.Ready;events=$script:hostFollower.MovementEvents;mode='native-immediate';animationPaddingDip=14};sizing=@{character=$script:scale;bubble=$script:bubbleScale;display=$script:displayScale;preview=[bool]$script:settingsSizePreview};autoQuotes=@{enabled=$script:autoQuoteEnabled;intervalSeconds=$script:autoQuoteIntervalSeconds;nextAt=$script:autoQuoteNextAt;displayCount=$script:autoQuoteDisplayCount};completion=(Get-CompletionNotificationStatus);recovery=@{checks=$script:occlusionRecovery.Checks;toggles=$script:occlusionRecovery.Toggles;pending=$script:occlusionRecovery.Pending;cloaked=$script:occlusionRecovery.OwnedCloak;failed=$script:occlusionRecovery.Failed;hresult=$script:occlusionRecovery.LastHresult};music=(Get-WidgetMusicStatus);scene=@{open=!$script:collapsed;mode=$script:bubbleMode;resetTimeMode=$script:resetTimeMode;startedAt=$script:sceneStartedAt;closesAt=$script:sceneDeadline;shortReset=$script:ui.ShortReset.Text;weekReset=$script:ui.WeekReset.Text}}
+Write-WidgetJson (Join-Path $script:dataDir 'presence.json') @{visible=[bool]$visible;at=$now;host=$script:hostHandle.ToInt64();widget=$script:widgetHandle.ToInt64();pid=$PID;character=@{id=$script:characterId;name=$script:activeCharacter.name;motion=(Get-TinglanStatus);publicReset=$script:ui.ResetNotice.Text;followQuota=[bool]$script:dragonAuto;quotaForm=$(if($script:dragonAuto){$script:dragon.level}else{[string]::Empty});quotaSource=$(if($script:dragonAuto){$script:dragon.source}else{'manual'});showRemaining=($script:ui.QuotaCharm.Visibility -eq 'Visible');galleryOpen=[bool]($script:characterGallery -and $script:characterGallery.IsVisible)};sound=(Get-WidgetAudioStatus);followHost=$script:followHost;follow=@{ready=$script:hostFollower.Ready;events=$script:hostFollower.MovementEvents;mode='native-immediate';animationPaddingDip=14};sizing=@{character=$script:scale;bubble=$script:bubbleScale;display=$script:displayScale;preview=[bool]$script:settingsSizePreview};autoQuotes=@{enabled=$script:autoQuoteEnabled;intervalSeconds=$script:autoQuoteIntervalSeconds;nextAt=$script:autoQuoteNextAt;displayCount=$script:autoQuoteDisplayCount};completion=(Get-CompletionNotificationStatus);recovery=@{checks=$script:occlusionRecovery.Checks;toggles=$script:occlusionRecovery.Toggles;pending=$script:occlusionRecovery.Pending;cloaked=$script:occlusionRecovery.OwnedCloak;failed=$script:occlusionRecovery.Failed;hresult=$script:occlusionRecovery.LastHresult};music=(Get-WidgetMusicStatus);scene=@{open=!$script:collapsed;mode=$script:bubbleMode;resetTimeMode=$script:resetTimeMode;startedAt=$script:sceneStartedAt;closesAt=$script:sceneDeadline;shortReset=$script:ui.ShortReset.Text;weekReset=$script:ui.WeekReset.Text}}
 }
 function Tick-Widget {
   if($script:updating){return}
@@ -1088,7 +1123,7 @@ function Tick-Widget {
   if($script:occlusionRecovery){$script:occlusionRecovery.Configure($script:hostHandle,[bool]$recoverAllowed)}
   if($now-$script:lastPresence-ge 1000){
     Update-WidgetMusicVisibility ([bool]$visible) ([bool]($script:completionTemporary -or $script:settingsSizePreview -or ($script:characterGallery -and $script:characterGallery.IsVisible) -or ($script:quoteEditor -and $script:quoteEditor.IsVisible)))
-    if($visible){Update-DragonReading $now;Sync-TinglanPlayer}
+    if($visible){Update-PublicReset $now;Update-DragonReading $now;Sync-TinglanPlayer}
     Write-WidgetPresence ([bool]$visible) $now
     Update-Quota;$script:lastPresence=$now
     Read-DisplayRequest
@@ -1121,6 +1156,7 @@ $script:timer=New-Object Windows.Threading.DispatcherTimer
 $script:timer.Interval=[TimeSpan]::FromMilliseconds(1000)
 $script:timer.Add_Tick({try{Tick-Widget}catch{[IO.File]::WriteAllText((Join-Path $script:dataDir 'display-error.txt'),$_.Exception.Message)}})
 $script:window.Add_Closed({
+  if($script:dragon.http){$script:dragon.http.Dispose()}
   Stop-WidgetRuntime
   [Windows.Threading.Dispatcher]::CurrentDispatcher.InvokeShutdown()
 })
@@ -1139,3 +1175,4 @@ try{
   [IO.File]::WriteAllText((Join-Path $script:dataDir 'display-error.txt'),$_.Exception.ToString())
   throw
 }finally{Stop-WidgetRuntime}
+

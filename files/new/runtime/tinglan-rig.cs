@@ -126,7 +126,7 @@ namespace Tinglan {
                         if(y<lid+s || y>lower-s){
                             // Flesh under the falling lash is gently shaded.
                             double shade=Fn.Smooth(top-5,btm+14,y)*(.6+.4*arch);
-                            uint blush=skin==0xfff4eff1?0xfffbe1df:0xfffcd7ca;
+                            uint blush=skin==0xfffff0e7?0xffffede6:skin==0xfff4eff1?0xfffbe1df:0xfffcd7ca;
                             uint tone=Fn.Mix(skin,blush,(int)(256*shade));
                             if(y<upperEdge)tone=Fn.Mix(tone,0xffdf997e,(int)(19*Fn.Smooth(upperEdge-12,upperEdge,y)));
                             double conceal=Math.Max(Fn.Smooth(lid+s,lid-s,y),Fn.Smooth(lower-s,lower+s,y));
@@ -135,7 +135,7 @@ namespace Tinglan {
                         double liner=Fn.Smooth(upperEdge-s,upperEdge+s*.3,y)*Fn.Smooth(lid+s,lid-s*.45,y);
                         double tip=Fn.Smooth(0,.04,u)*Fn.Smooth(1,.924,u);
                         if(liner>0){
-                            uint kohl=Fn.Mix(0xff25191f,0xff5e342e,(int)(65+74*outerTail));
+                            uint kohl=skin==0xfffff0e7?0xff342342:Fn.Mix(0xff25191f,0xff5e342e,(int)(65+74*outerTail));
                             color=Fn.Mix(color,kohl,(int)(256*liner*tip*blinkFade));
                         }
                         if(blink>.07 && blink<.98 && y>=lower-1 && y<=lower+2.5 && y>lid+2)
@@ -162,8 +162,10 @@ namespace Tinglan {
         }
         public static Anatomy For(string key) {
             switch(key){
-            case "low":
-                return new Anatomy(430,592,794,322,642,552,74,.37,null,null){Sleeping=true,Animal=true};
+            case "classic":
+                return new Anatomy(626,712,995,398,1019,689,254,0,
+                  new Eye(488,804,76,86,26,0xfffff0e7, 342,786,786, 365,772,810, 395,756,835, 420,744,856, 443,736,882, 478,730,895, 520,724,891, 550,723,874, 565,724,847, 575,730,794, 579,739,739),
+                  new Eye(797,763,75,83,27,0xfffff0e7, 914,691,691, 892,682,725, 870,680,793, 846,678,826, 807,678,846, 772,679,847, 747,681,839, 725,685,819, 710,691,780, 702,701,701));
             case "xhigh":
                 return new Anatomy(627,754,1043,365,929,629,80,1,
                   new Eye(497,813,58,64,20,0xffffe7d9, 365,786,786, 392,777,816, 421,754,852, 461,741,874, 490,738,874, 533,751,868, 552,768,863, 570,803,803),
@@ -172,10 +174,6 @@ namespace Tinglan {
                 return new Anatomy(629,623,979,323,893,521,62,0,
                   new Eye(506,690,38,37,15,0xffffe6d9, 394,669,669, 416,667,684, 439,656,702, 467,650,718, 500,650,722, 532,657,719, 553,672,715, 573,701,701),
                   new Eye(755,686,38,37,15,0xffffe6d9, 864,665,665, 843,662,679, 817,651,702, 789,648,715, 756,649,718, 723,659,716, 704,673,714, 686,701,701));
-            case "medium":
-                return new Anatomy(611,495,699,285,817,442,69,.61,
-                  new Eye(511,536,39.5,43,13,0xfff4eff1, 416,512,512, 438,511,538, 453,499,561, 478,488,578, 498,483,580, 526,492,577, 545,507,572, 559,534,534),
-                  new Eye(714,536,39.5,43,13,0xfff4eff1, 806,512,512, 784,511,539, 770,499,560, 746,488,578, 725,483,580, 696,492,577, 677,507,572, 665,534,534)){Animal=true};
             case "high":
                 return new Anatomy(625,759,1026,360,936,623,89,1,
                   new Eye(491,834,61,54,18,0xffffe6da, 355,809,809, 381,804,840, 400,794,864, 428,786,883, 470,781,890, 508,784,885, 543,798,878, 566,826,826),
@@ -321,7 +319,7 @@ namespace Tinglan {
             // Close in about 78 ms, pause, and open more gradually. Occasional
             // second blinks and brief changes in fixation avoid metronomic loops.
             if(t>=nextBlink){
-                blinkSince=t;blinkDuration=.196+.052*random.NextDouble();
+                blinkSince=t;blinkDuration=(Key=="classic"?.31:.196)+.052*random.NextDouble();
                 bool pair=secondBlink<0 && random.NextDouble()<.19;
                 secondBlink=pair?t+.32:-1;
                 nextBlink=pair?secondBlink:t+2.7+random.NextDouble()*2.5;
@@ -402,6 +400,7 @@ namespace Tinglan {
         void Draw() {
             if(face.Left!=null){
                 double gx=Fn.Clamp(lookX.X+glanceX,-1,1),gy=Fn.Clamp(lookY.X+glanceY,-1,1);
+                if(Key=="classic"){gx*=.38;gy*=.48;}
                 face.Left.Paint(original,tex,tw,gx,gy,blink,time);
                 face.Right.Paint(original,tex,tw,gx,gy,blink,time);
             }
@@ -431,7 +430,7 @@ namespace Tinglan {
         }
     }
 
-    // One adaptive clock per widget. All seven rigs reuse the same clock.
+    // One adaptive clock per widget. All portrait rigs reuse the same clock.
     // Position is sampled in the element's own coordinates (mirroring included).
     public sealed class Player : IDisposable {
         readonly Image image;

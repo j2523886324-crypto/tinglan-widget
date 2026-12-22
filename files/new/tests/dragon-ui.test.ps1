@@ -36,7 +36,7 @@ function Test-PanelClick($Item) {
 function Test-DemoPose([string]$Key) {
   $script:dragonAuto=$true
   $script:dragon.sample=''
-  Set-DragonReading ('chat|'+$Key)
+  Set-DragonReading ('official|'+$Key)
   Require-Panel ($script:characterId -eq ('tinglan-'+$Key)) ('Missing pose '+$Key+' / '+$script:dragon.note)
 }
 try{
@@ -84,24 +84,23 @@ try{
     Test-RenderLayout ('closed-'+$key) 2
     $script:collapsed=$false;Set-BubbleState
   }
-  if(!$AvailableOnly){Require-Panel ($present.Count -eq 7) 'Expected seven effort forms'}
+  if(!$AvailableOnly){Require-Panel ($present.Count -eq 6) 'Expected six quota forms'}
   Require-Panel ($m.DragonChoices.Count -eq $present.Count+1) 'Missing manual selection'
   Require-Panel ($m.DragonFollow.IsChecked -and $m.DragonCharm.IsChecked) 'Menu defaults'
-  $last=$script:characterId;Set-DragonReading 'chat|typo'
+  $last=$script:characterId;Set-DragonReading 'official|typo'
   Require-Panel ($script:characterId -eq $last) 'Unknown effort must not change pose'
-  $script:drag=@{moved=$true};Set-DragonReading ('chat|'+$present[0])
+  $script:drag=@{moved=$true};Set-DragonReading ('official|'+$present[0])
   Require-Panel ($script:characterId -eq $last) 'Mid-drag pose change'
   $script:drag=$null
   Test-PanelClick $m.DragonChoices[0]
   Require-Panel (!$script:dragonAuto -and $m.DragonChoices[0].IsChecked) 'Manual mode did not stick'
-  $kept=$script:characterId;Set-DragonReading 'config|persistent'
+  $kept=$script:characterId;Set-DragonReading 'relay|persistent'
   Require-Panel ($script:characterId -eq $kept -and $u.EffortText.Text -eq '固定') 'Fixed form changed'
   $saved=Get-Content -LiteralPath $settingsFile -Raw -Encoding UTF8 | ConvertFrom-Json
   Require-Panel ($saved.characterId -eq $kept -and $saved.dragonAuto -eq $false -and $saved.soundVolume -eq 0.37 -and $saved.right -eq -12) 'Preference persistence'
   Test-PanelClick $m.DragonChoices[-1]
   Require-Panel ($script:characterId -eq 'gpt-dragon') 'Original gallery selection'
-  $script:dragon.reader=[pscustomobject]@{Result=('chat|'+$last.Substring(8))}
-  $script:dragon.reader | Add-Member ScriptMethod Request {}
+  $script:dragon.quotaForm='official|'+$last.Substring(8)
   Test-PanelClick $m.DragonFollow
   Require-Panel ($script:dragonAuto -and $script:characterId -eq $last) ('Automatic mode restore '+$last+' / '+$script:characterId)
   $u.EffortText.Text=$script:dragonLevels[$script:dragon.level]
@@ -141,6 +140,33 @@ try{
   Set-DemoStatus @{ok=$false;queryOk=$false;windows=@();error='请重新登录'}
   Require-Panel ($u.NoData.Visibility -eq 'Visible' -and $u.EmptyHint.Text -eq '请重新登录' -and !$script:dragon.charmReady) 'Error panel'
   Test-RenderLayout 'unavailable' 1
+  $relay=@{source='relay';site='api.relaycore.cn';planLabel='RelayCore';observedAt=$time;ok=$true;queryOk=$true;windows=@();balance=@{kind='wallet';unit='USD';remaining=128.36;today=0.65;total=42.18}}
+  Set-DemoStatus $relay
+  Require-Panel ($u.RelayPanel.Visibility -eq 'Visible' -and $u.NoData.Visibility -eq 'Collapsed' -and $u.RelayAmount.Text -eq '$128.36') 'Wallet panel'
+  Require-Panel ($u.RelayToday.Text -eq '今日 $0.65' -and $u.RelayTotal.Text -eq '累计 $42.18' -and $script:bubbleTooltipText.Text.Contains('当前密钥消费')) 'Key costs'
+  Test-RenderLayout 'relay-wallet' 2
+  Require-Panel ($u.RelayCache.Visibility -eq 'Collapsed') 'No stats available'
+  $relay.balance.stats=@{daily=@{requests=3488;tokens=691963627;hitRate=93.5;read=625000000;write=0;input=43449198;output=23514429};lifetime=@{requests=4230;hitRate=91.3}}
+  Set-DemoStatus $relay
+  Require-Panel ($u.RelayRate.Text -eq '93.5%' -and $u.RelayCounts.Text.Contains('3,488') -and $u.RelayCounts.Text.Contains('691.96M')) 'Daily cache and traffic'
+  Require-Panel ($script:bubbleTooltipText.Text.Contains('625,000,000') -and $script:bubbleTooltipText.Text.Contains('91.3%')) 'Exact cache breakdown'
+  Test-RenderLayout 'relay-stats' 2
+  $relay.balance.stats.daily.hitRate=0;Set-DemoStatus $relay
+  Require-Panel ($u.RelayRate.Text -eq '0.0%') 'No hits'
+  $relay.balance.stats.daily.hitRate=$null;Set-DemoStatus $relay
+  Require-Panel ($u.RelayRate.Text -eq '—') 'No valid denominator'
+  $script:collapsed=$true;Set-BubbleState
+  Require-Panel ($u.CharmNumber.Text -eq '$128.36' -and $u.QuotaCharm.Visibility -eq 'Visible' -and $u.CharmBar.Parent.Visibility -eq 'Collapsed') 'Wallet badge'
+  Test-RenderLayout 'relay-badge' 2
+  $script:collapsed=$false;Set-BubbleState
+  $relay.balance.remaining=0;$relay.balance.total=$null;Set-DemoStatus $relay
+  Require-Panel ($u.RelayAmount.Text -eq '$0.00' -and $u.RelayTotal.Text -eq '累计 —') 'Zero vs missing'
+  $relay.queryOk=$false;$relay.error='刷新失败';Set-DemoStatus $relay
+  Require-Panel (!$script:dragon.charmReady -and $u.Header.Text -eq '上次余额') 'Stale wallet'
+  Set-DemoStatus @{source='relay';ok=$false;queryOk=$false;windows=@();error='连接失败'}
+  Require-Panel ($u.RelayPanel.Visibility -eq 'Collapsed' -and $u.EmptyHint.Text -eq '连接失败') 'Failed wallet'
+  Set-DemoStatus $demo
+  Require-Panel ($u.RelayPanel.Visibility -eq 'Collapsed' -and $u.CharmBar.Parent.Visibility -eq 'Visible' -and $u.Solo.Visibility -eq 'Visible') 'Back to subscription'
   $script:bubbleMode='quote';$u.QuoteText.Text='先歇一下，我来想办法。'
   Fit-QuoteText;Apply-Scene;Test-RenderLayout 'quote' 2
   Require-Panel ($u.QuoteText.Visibility -eq 'Visible' -and $u.QuotaText.Visibility -eq 'Collapsed') 'Quote mode'

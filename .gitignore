@@ -39,3 +39,6 @@ supervisor-status.json
 worker-status.json
 state/
 TinglanBackups/
+
+long-context.json
+handoff-*.json

@@ -44,10 +44,10 @@ function Request-WidgetRestart($Previous,[bool]$WantNew) {
     Start-Sleep -Milliseconds 450
     $p=Read-OptionalStatus 'presence.json'
     if(!(Test-WidgetReady $p) -or $p.pid -eq $Previous.pid){continue}
-    $new=[bool]$p.character.PSObject.Properties['followEffort']
+    $new=[bool]$p.character.PSObject.Properties['followQuota']
     if($new -ne $WantNew){continue}
     if($WantNew -and $Previous.visible -and !$p.visible -and $watch.Elapsed.TotalSeconds -lt 18){continue}
-    if($WantNew -and $p.visible -and $p.character.followEffort -and !$p.character.effort -and $watch.Elapsed.TotalSeconds -lt 21){continue}
+    if($WantNew -and $p.visible -and $p.character.followQuota -and !$p.character.quotaForm -and $watch.Elapsed.TotalSeconds -lt 21){continue}
     if($WantNew -and $p.visible -and $p.character.motion.enabled -and $p.character.id -like 'tinglan-*' -and !(($p.character.motion.frames -gt 2) -and $p.character.motion.running)){continue}
     return $p
   }
@@ -56,7 +56,7 @@ function Request-WidgetRestart($Previous,[bool]$WantNew) {
   if($manager.paused -or ($manager.visibleWindows -eq 0 -and $pref.followHost)){return $null}
   throw '挂件未在预期时间内恢复运行。'
 }
-if((Hash-Of $index) -ne '0D2F17FF8FAFDBBCA74E1DB5B5EC4E9397892C4EC55630E56E16FBF823C02874'){throw '校验清单与本补丁不匹配。'}
+if((Hash-Of $index) -ne 'ED11BADAD141F5EAD0E114DF04879C7B9270A6E37CAEA01CE616CD6CDDE53701'){throw '校验清单与本补丁不匹配。'}
 $config=Read-LocalObject (Require-Child $root 'installation.json')
 if($config.version -ne '1.3.6' -or $config.appDir -ine $root -or $config.dataDir -ine $state){throw '此包仅适用于当前用户原路径下的 GPT 娘 1.3.6。没有修改任何文件。'}
 $changed=[Collections.Generic.List[object]]::new()
@@ -112,7 +112,7 @@ try{
   if($restart){
     $running=Request-WidgetRestart $presence $wantNew
     if($running){
-      [pscustomobject]@{Result=$Mode;Character=$running.character.id;Effort=$running.character.effort;Source=$running.character.effortSource;Animation=$running.character.motion.running;Frames=$running.character.motion.frames;Visible=$running.visible} | Format-List
+      [pscustomobject]@{Result=$Mode;Character=$running.character.id;QuotaForm=$running.character.quotaForm;Source=$running.character.quotaSource;Animation=$running.character.motion.running;Frames=$running.character.motion.frames;Visible=$running.visible} | Format-List
     }
   }
   if($wantNew){'已应用听澜动态挂件。'}else{'已恢复原版挂件。'}
